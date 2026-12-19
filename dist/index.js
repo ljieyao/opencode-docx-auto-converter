@@ -1,9 +1,10 @@
-import { execSync, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, unlink, appendFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, accessSync, constants } from "node:fs";
 import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
 
 const PLUGIN_NAME = "opencode-docx-auto-converter";
 const DIAG_LOG = "/tmp/opencode-docx-converter-diag.log";
@@ -44,10 +45,9 @@ function getExtensionForMime(mime) {
  * Returns null on failure instead of throwing.
  */
 function tryConvertFile(filePath) {
-  const cmd = `${MARKITDOWN_CMD} "${filePath}"`;
-  diag(`tryConvertFile: ${cmd}`);
+  diag(`tryConvertFile: ${MARKITDOWN_CMD} ${filePath}`);
   try {
-    const output = execSync(cmd, {
+    const output = execFileSync(MARKITDOWN_CMD, [filePath], {
       encoding: "utf-8",
       maxBuffer: 50 * 1024 * 1024,
       timeout: 30000,
@@ -72,7 +72,12 @@ function parseBase64DataUrl(dataUrl) {
 }
 
 async function ensureTempDir(baseDir) {
-  const dir = join(baseDir, "docx-converter-temp");
+  let safeBase = baseDir;
+  try {
+    if (!safeBase || safeBase === "/" || !existsSync(safeBase)) safeBase = tmpdir();
+    else accessSync(safeBase, constants.W_OK);
+  } catch { safeBase = tmpdir(); }
+  const dir = join(safeBase, "docx-converter-temp");
   await mkdir(dir, { recursive: true });
   return dir;
 }

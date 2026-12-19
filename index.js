@@ -1,7 +1,8 @@
-import { execSync, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, unlink, appendFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { existsSync, accessSync, constants } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,10 +45,9 @@ function getExtensionForMime(mime) {
  * Returns null on failure instead of throwing.
  */
 function tryConvertFile(filePath) {
-  const cmd = `${MARKITDOWN_CMD} "${filePath}"`;
-  diag(`tryConvertFile: ${cmd}`);
+  diag(`tryConvertFile: ${MARKITDOWN_CMD} ${filePath}`);
   try {
-    const output = execSync(cmd, {
+    const output = execFileSync(MARKITDOWN_CMD, [filePath], {
       encoding: "utf-8",
       maxBuffer: 50 * 1024 * 1024,
       timeout: 30000,
@@ -254,7 +254,14 @@ function buildConvertedParts(originalParts, convertedEntries, sessionID, message
 export default {
   id: "opencode-docx-auto-converter",
   setup: async (ctx) => {
-    const baseDir = ctx.location?.directory ?? "/tmp";
+    const _proj = ctx.location?.directory;
+  const baseDir = (() => {
+    try {
+      if (!_proj || _proj === "/" || !existsSync(_proj)) return tmpdir();
+      accessSync(_proj, constants.W_OK);
+      return _proj;
+    } catch { return tmpdir(); }
+  })();
     const log = (msg) => diag(`[${PLUGIN_NAME}] ${msg}`);
 
     diag("Plugin initializing (V2)...");
